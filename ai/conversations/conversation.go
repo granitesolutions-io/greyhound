@@ -31,12 +31,22 @@ type Conversation struct {
 	TotalCost float64   `json:"total_cost"` // accumulated cost in USD across all messages
 }
 
+// Summary is a lightweight view of a conversation for listing.
+type Summary struct {
+	ID        string `json:"id"`
+	CreatedAt string `json:"created_at"`
+	Preview   string `json:"preview"`
+	Messages  int    `json:"messages"`
+}
+
 // Store is the interface for conversation persistence.
 type Store interface {
 	Create() (*Conversation, error)
 	Get(id string) (*Conversation, error)
 	Save(conv *Conversation) error
 	AddMessage(conv *Conversation, msg Message) error
+	List() ([]Summary, error)
+	Delete(id string) error
 }
 
 // New creates a Store backed by S3 if a storage.Store is provided,

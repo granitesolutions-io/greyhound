@@ -1,6 +1,9 @@
 package conversations
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // MemoryStore is a thread-safe in-memory store for conversations.
 type MemoryStore struct {
@@ -47,5 +50,42 @@ func (s *MemoryStore) AddMessage(conv *Conversation, msg Message) error {
 	defer s.mu.Unlock()
 	conv.Messages = append(conv.Messages, msg)
 	conv.TotalCost = msg.TotalCost
+	return nil
+}
+
+// List returns lightweight summaries of all conversations, sorted newest first.
+func (s *MemoryStore) List() ([]Summary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	summaries := make([]Summary, 0, len(s.conversations))
+	for _, conv := range s.conversations {
+		var preview string
+		if len(conv.Messages) > 0 {
+			preview = conv.Messages[0].User
+			if len(preview) > 100 {
+				preview = preview[:100] + "..."
+			}
+		}
+		summaries = append(summaries, Summary{
+			ID:        conv.ID,
+			CreatedAt: conv.CreatedAt,
+			Preview:   preview,
+			Messages:  len(conv.Messages),
+		})
+	}
+
+	sort.Slice(summaries, func(i, j int) bool {
+		return summaries[i].CreatedAt > summaries[j].CreatedAt
+	})
+
+	return summaries, nil
+}
+
+// Delete removes a conversation by ID.
+func (s *MemoryStore) Delete(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.conversations, id)
 	return nil
 }

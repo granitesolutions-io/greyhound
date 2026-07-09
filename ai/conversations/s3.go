@@ -173,6 +173,73 @@ func (s *S3Store) AddMessage(conv *Conversation, msg Message) error {
 	return nil
 }
 
+// List returns lightweight summaries of all conversations, sorted newest first.
+func (s *S3Store) List() ([]Summary, error) {
+	keys, err := s.store.List("conversations/")
+	if err != nil {
+		return nil, fmt.Errorf("conversation: list: %w", err)
+	}
+
+	var summaries []Summary
+	for _, key := range keys {
+		id := strings.TrimPrefix(key, "conversations/")
+		id = strings.TrimSuffix(id, "/")
+		if id == "" {
+			continue
+		}
+
+		var meta metadata
+		if err := s.getJSON(metadataKey(id), &meta); err != nil {
+			continue
+		}
+
+		dir := conversationDir(id)
+		files, err := s.store.List(dir)
+		if err != nil {
+			continue
+		}
+
+		var msgFiles []string
+		for _, f := range files {
+			filename := strings.TrimPrefix(f, dir)
+			if filename != "metadata.json" && filename != "cost.json" {
+				msgFiles = append(msgFiles, f)
+			}
+		}
+		sort.Strings(msgFiles)
+
+		var preview string
+		if len(msgFiles) > 0 {
+			var msg Message
+			if err := s.getJSON(msgFiles[0], &msg); err == nil {
+				preview = msg.User
+				if len(preview) > 100 {
+					preview = preview[:100] + "..."
+				}
+			}
+		}
+
+		summaries = append(summaries, Summary{
+			ID:        meta.ID,
+			CreatedAt: meta.CreatedAt,
+			Preview:   preview,
+			Messages:  len(msgFiles),
+		})
+	}
+
+	// Sort newest first (RFC3339 timestamps are lexicographically sortable)
+	sort.Slice(summaries, func(i, j int) bool {
+		return summaries[i].CreatedAt > summaries[j].CreatedAt
+	})
+
+	return summaries, nil
+}
+
+// Delete removes a conversation and all its messages.
+func (s *S3Store) Delete(id string) error {
+	return s.store.Delete(conversationDir(id))
+}
+
 // putJSON marshals v and writes it to the given key.
 func (s *S3Store) putJSON(key string, v interface{}) error {
 	data, err := json.Marshal(v)
