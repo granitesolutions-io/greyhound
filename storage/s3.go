@@ -183,6 +183,58 @@ func (s *S3Store) List(prefix string) ([]string, error) {
 	return keys, nil
 }
 
+func (s *S3Store) GetTags(key string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	out, err := s.client.GetObjectTagging(ctx, &s3.GetObjectTaggingInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(s.key(key)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("storage: get tags %q: %w", key, err)
+	}
+
+	tags := make(map[string]string, len(out.TagSet))
+	for _, t := range out.TagSet {
+		tags[aws.ToString(t.Key)] = aws.ToString(t.Value)
+	}
+	return tags, nil
+}
+
+func (s *S3Store) PutTags(key string, tags map[string]string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// An empty tag set clears all tags via DeleteObjectTagging; PutObjectTagging
+	// requires at least the (possibly empty) Tagging container but rejects nil.
+	if len(tags) == 0 {
+		_, err := s.client.DeleteObjectTagging(ctx, &s3.DeleteObjectTaggingInput{
+			Bucket: aws.String(s.bucket),
+			Key:    aws.String(s.key(key)),
+		})
+		if err != nil {
+			return fmt.Errorf("storage: clear tags %q: %w", key, err)
+		}
+		return nil
+	}
+
+	set := make([]types.Tag, 0, len(tags))
+	for k, v := range tags {
+		set = append(set, types.Tag{Key: aws.String(k), Value: aws.String(v)})
+	}
+
+	_, err := s.client.PutObjectTagging(ctx, &s3.PutObjectTaggingInput{
+		Bucket:  aws.String(s.bucket),
+		Key:     aws.String(s.key(key)),
+		Tagging: &types.Tagging{TagSet: set},
+	})
+	if err != nil {
+		return fmt.Errorf("storage: put tags %q: %w", key, err)
+	}
+	return nil
+}
+
 func (s *S3Store) Stat(key string) (*ItemInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

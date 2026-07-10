@@ -21,6 +21,18 @@ type Store interface {
 	Exists(key string) (bool, error)
 	List(prefix string) ([]string, error)
 	Stat(key string) (*ItemInfo, error)
+
+	// GetTags returns the tag set attached to an object, or an empty map if
+	// the object has no tags. Tags are small key/value metadata stored
+	// alongside an object; on S3 they are native object tags, and on the
+	// filesystem backend they are kept in a parallel sidecar.
+	GetTags(key string) (map[string]string, error)
+
+	// PutTags replaces the entire tag set on an existing object. Passing an
+	// empty or nil map clears all tags. AWS constrains native object tags to
+	// at most 10 entries with values up to 256 characters, so callers that
+	// target S3 must stay within those limits.
+	PutTags(key string, tags map[string]string) error
 }
 
 // Config holds storage backend configuration.
