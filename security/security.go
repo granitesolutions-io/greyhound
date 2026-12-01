@@ -37,6 +37,13 @@ func GetClaims(ctx context.Context) *Claims {
 	return claims
 }
 
+// WithClaims returns a new context with the given claims attached. This is
+// useful for service-to-service calls where the caller is trusted (e.g. HMAC-
+// verified) and provides account context via headers rather than a Bearer token.
+func WithClaims(ctx context.Context, claims *Claims) context.Context {
+	return context.WithValue(ctx, claimsKey{}, claims)
+}
+
 // cachedClaims holds verified claims with an expiry time.
 type cachedClaims struct {
 	claims    *Claims

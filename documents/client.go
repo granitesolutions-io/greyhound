@@ -33,9 +33,10 @@ type Document struct {
 
 // Client is an HTTP client for the Library document service API.
 type Client struct {
-	baseURL string
-	client  *http.Client
-	token   string // optional bearer token for authenticated requests
+	baseURL   string
+	client    *http.Client
+	token     string // optional bearer token for authenticated requests
+	accountID string // optional account ID for service-to-service scoping
 }
 
 // LibraryURL returns the library service URL for the given environment.
@@ -70,9 +71,22 @@ func Connect(environment, url string) *Client {
 // request. Use this for per-account scoped requests.
 func (c *Client) WithToken(token string) *Client {
 	return &Client{
-		baseURL: c.baseURL,
-		client:  c.client,
-		token:   token,
+		baseURL:   c.baseURL,
+		client:    c.client,
+		token:     token,
+		accountID: c.accountID,
+	}
+}
+
+// WithAccountID returns a copy of the client that sends an X-Account-ID header
+// on every request. This is used for service-to-service calls where the caller
+// is HMAC-authenticated and needs to specify the account context.
+func (c *Client) WithAccountID(id string) *Client {
+	return &Client{
+		baseURL:   c.baseURL,
+		client:    c.client,
+		token:     c.token,
+		accountID: id,
 	}
 }
 
@@ -258,6 +272,11 @@ func (c *Client) do(method, path string, body, result interface{}) error {
 	ts := time.Now().Unix()
 	req.Header.Set("X-Timestamp", fmt.Sprintf("%d", ts))
 	req.Header.Set("X-Signature", security.Sign(method, signPath, ts))
+
+	// Add account ID for service-to-service scoping
+	if c.accountID != "" {
+		req.Header.Set("X-Account-ID", c.accountID)
+	}
 
 	// Add bearer token if configured
 	if c.token != "" {
