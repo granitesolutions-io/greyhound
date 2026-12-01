@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"os"
 	"time"
 )
 
@@ -49,6 +50,29 @@ type Config struct {
 	Endpoint  string
 	AccessKey string
 	SecretKey string
+}
+
+// BucketName returns the S3 bucket name for the given service.
+// Resolution order:
+//  1. S3_BUCKET env var (full override)
+//  2. {S3_PREFIX}-{env}-{service}  (S3_PREFIX defaults to "granitesolutions")
+//
+// If env is empty, falls back to ENVIRONMENT env var, then "dev".
+func BucketName(env, service string) string {
+	if bucket := os.Getenv("S3_BUCKET"); bucket != "" {
+		return bucket
+	}
+	prefix := os.Getenv("S3_PREFIX")
+	if prefix == "" {
+		prefix = "granitesolutions"
+	}
+	if env == "" {
+		env = os.Getenv("ENVIRONMENT")
+	}
+	if env == "" {
+		env = "dev"
+	}
+	return prefix + "-" + env + "-" + service
 }
 
 // New creates a Store from the given configuration.
